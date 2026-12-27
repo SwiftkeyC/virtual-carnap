@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Virtual Carnap</title>
+<meta name="claude:search" content="A practice app for logic and discrete maths exams, in the style of Carnap.io. Fill in truth tables, write equational proofs and Fitch-style natural deduction with line-by-line checking, build countermodels, and work through sets, induction, counting, graphs and relations. Includes a mock exam, a playground for your own formulas and a rules sheet. Pink exam-booklet look.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Schibsted+Grotesk:wght@400;500;600;700&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Topics">
+    <div class="brand"><strong>Virtual Carnap</strong><span id="total"></span></div>
+    <div id="weeks"></div>
+    <div id="railfoot"><button id="install" class="plain" hidden>Install as an app</button><claude-share></claude-share></div>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<noscript>This app needs JavaScript to check your answers.</noscript>
+<script src="js/logic.js"></script>
+<script src="js/maths.js"></script>
+<script src="js/problems-logic.js"></script>
+<script src="js/problems-maths.js"></script>
+<script src="js/problems-graphs.js"></script>
+<script src="js/problems.js"></script>
+<script src="js/dom.js"></script>
+<script src="js/exercises.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
