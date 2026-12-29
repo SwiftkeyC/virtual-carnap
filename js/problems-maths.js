@@ -319,6 +319,6 @@
     ],
   };
 
-  const API = { W5, W6, W7, H: { setStr, num, set, expr, seq, mc, V, N, cnt, sup } };
+  const API = { W5, W6, W7, H: { setStr, num, set, expr, seq, mc, V, N, cnt, sup, sumInd } };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.PMaths = API;
 })(typeof window !== 'undefined' ? window : globalThis);

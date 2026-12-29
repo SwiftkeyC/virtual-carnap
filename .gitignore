@@ -1,1 +1,5 @@
 .claude/
+# The university's past paper stays private.
+js/past-paper.js
+tests/past-paper.test.js
+index.private.html

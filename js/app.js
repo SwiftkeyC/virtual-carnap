@@ -1,8 +1,8 @@
 // Pages, navigation, saved progress, assessments, mock exam, playground and rules sheet.
 {
-  const L = Logic, P = Problems, KEY = 'virtual-carnap-1';
+  const L = Logic, P = Problems, PAPERS = PPapers.PAPERS, KEY = 'virtual-carnap-1';
   const $ = id => document.getElementById(id), main = $('main');
-  const blank = () => ({ done: {}, tries: {}, work: {}, at: {}, opts: {}, hist: [], pg: {}, tests: {} });
+  const blank = () => ({ done: {}, tries: {}, work: {}, at: {}, opts: {}, hist: [], pg: {}, tests: {}, papers: {} });
   let S = blank();
   const load = o => { if (o && typeof o === 'object') S = Object.assign(blank(), o); };
   try { load(JSON.parse(localStorage.getItem(KEY))); } catch (e) { /* storage may be off: carry on without it */ }
@@ -49,18 +49,20 @@
   };
 
   /* ---------- topic list ---------- */
-  const EXTRA = [['quiz', 'Mixed quiz', 'Every topic'], ['exam', 'Mock exam', 'Any topics, timed'], ['play', 'Playground', 'Your own formulas'], ['rules', 'Rules sheet', 'Symbols, rules, laws']];
+  const EXTRA = [['papers', 'Exam papers', PAPERS[0].past ? `Past paper and ${PAPERS.length - 1} like it` : `${PAPERS.length} full practice exams`], ['quiz', 'Mixed quiz', 'Every topic'], ['exam', 'Mock exam', 'Any topics, timed'], ['play', 'Playground', 'Your own formulas'], ['rules', 'Rules sheet', 'Symbols, rules, laws']];
   const best = id => { const r = S.hist.filter(x => x.k === id).map(x => +x.pc); return r.length ? Math.max(...r) : null; };
   const weekDone = w => { const ids = w.sets.flatMap(P.fixedIds); return [ids.filter(i => S.done[i]).length, ids.length]; };
   function rail() {
-    const cur = route();
+    const cur = PAPERS.some(p => p.id === route()) ? 'papers' : route();
     let a = 0, b = 0;
     P.WEEKS.forEach(w => { const [x, y] = weekDone(w); a += x; b += y; });
     $('total').textContent = `${a} of ${b} solved`;
     const link = (id, t, sub, n) => h('a', { href: '#' + id, 'aria-current': cur === id ? 'page' : null }, h('span', null, h('small', null, sub), h('b', null, t)), h('i', null, n || ''));
     const keep = $('weeks').scrollLeft;
     const test = t => { const b = best(t.id); return link(t.id, t.title, `${t.span}, ${t.mins} min`, S.tests[t.id] && !S.tests[t.id].end ? 'open' : b == null ? '' : b + '%'); };
-    $('weeks').replaceChildren(...P.WEEKS.flatMap(w => [link(w.id, w.title, `${w.wk}, ${w.topic}`, weekDone(w).join('/')), ...P.TESTS.filter(t => t.after === w.id).map(t => { const a = test(t); a.className = 'test'; return a; })]), h('hr'), ...EXTRA.map(([id, t, s]) => link(id, t, s)));
+    const [top, ...more] = EXTRA, papers = link(...top);
+    papers.className = 'test';
+    $('weeks').replaceChildren(papers, ...P.WEEKS.flatMap(w => [link(w.id, w.title, `${w.wk}, ${w.topic}`, weekDone(w).join('/')), ...P.TESTS.filter(t => t.after === w.id).map(t => { const a = test(t); a.className = 'test'; return a; })]), h('hr'), ...more.map(([id, t, s]) => link(id, t, s)));
     $('weeks').scrollLeft = keep;
   }
   const PAGES = {};
@@ -193,6 +195,62 @@
     view(Math.max(0, X.marks.findIndex(m => m < 1)));
   }
 
+  /* ---------- exam papers ---------- */
+  PAGES.papers = () => page(h('h1', null, 'Exam papers'), h('p', { class: 'lead' }, PAPERS[0].past ? 'The 2024–25 past paper, and five more exams in the same shape: six questions, 86 marks, two hours.' : 'Five full practice exams. Each has six questions, 86 marks and a two-hour timer.'),
+    h('div', { class: 'plist' }, PAPERS.map(p => { const b = best(p.id), x = S.papers[p.id]; return h('a', { href: '#' + p.id, class: p.past ? 'past' : null }, h('b', null, p.title), h('span', null, x && !x.end ? (x.practice ? 'Practising' : 'In progress') : b == null ? 'Not taken yet' : `Best ${b}%`)); })));
+  PAPERS.forEach(p => { PAGES[p.id] = () => { const x = S.papers[p.id]; return !x ? paperIntro(p) : x.end ? paperMarked(p, x) : paperSit(p, x); }; });
+  const back = () => h('p', null, h('a', { class: 'back', href: '#papers' }, 'All exam papers'));
+  function paperIntro(p) {
+    const c = Object.assign({ live: false }, S.at.test);
+    const start = practice => { S.papers[p.id] = { work: p.qs.map(q => q.parts.map(() => ({}))), got: {}, touched: {}, start: Date.now(), mins: practice ? 0 : p.mins, practice, live: practice || c.live, i: 0 }; save(); PAGES[p.id](); rail(); main.scrollTop = 0; };
+    page(back(), h('h1', null, p.title), h('p', { class: 'lead' }, `${p.about} Answer all six questions. Calculators are allowed.`),
+      h('div', { class: 'form' }, h('div', null, h('h2', null, `${p.max} marks in two hours`), h('ol', { class: 'cover' }, p.qs.map(q => h('li', null, `${q.name}, ${q.max} marks`)))),
+        liveBox(c.live, v => { c.live = v; S.at.test = c; save(); }), h('div', { class: 'acts' }, h('button', { class: 'btn go', type: 'button', onclick: () => start(false) }, 'Start the exam'), h('button', { class: 'btn', type: 'button', onclick: () => start(true) }, 'Practise without a timer')),
+        h('p', { class: 'dim' }, 'In the exam, you see your marks when you hand in. In practice, you can check each part and see its worked answer as you go.')),
+      past(S.hist.filter(x => x.k === p.id).slice(-8).reverse()));
+  }
+  const gradeAll = (p, X) => p.qs.map((q, i) => q.parts.map((x, j) => { try { return PPapers.gradePart(x, X.work[i][j], P.gradeField).m; } catch (e) { console.error(e); return 0; } }));
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  function paperSit(p, X) {
+    const host = h('div', { class: 'paper' }), clock = h('span', { class: 'clock', role: 'timer' }), nums = h('div', { class: 'nums' }), ask = h('div', { class: 'acts' }), n = p.qs.length;
+    const begun = i => p.qs[i].parts.filter((_, j) => X.touched[`${i}.${j}`]).length;
+    const drawNums = () => nums.replaceChildren(...p.qs.map((q, i) => { const b = h('button', { type: 'button', class: begun(i) === q.parts.length ? 'done' : '', 'aria-label': `Question ${i + 1}, ${begun(i)} of ${q.parts.length} parts started`, onclick: () => open(i) }, String(i + 1)); press(b, i === X.i); return b; }));
+    const open = i => {
+      X.i = i; save();
+      const q = p.qs[i];
+      host.replaceChildren(h('h2', null, `Question ${i + 1}: ${q.name} (${q.max} marks)`), Ex.stem(q), ...q.parts.map((x, j) => Ex.part(x, j, q, X.work[i][j], { mode: X.practice ? 'practice' : 'exam', live: X.live, save: () => { X.touched[`${i}.${j}`] = 1; drawNums(); save(); } }).el));
+      drawNums(); foot(); main.scrollTop = 0;
+    };
+    const hand = () => {
+      X.marks = gradeAll(p, X); X.end = Date.now();
+      if (!X.practice) S.hist = S.hist.concat({ t: X.end, n, pc: Math.round((100 * sum(X.marks.map(sum))) / p.max), k: p.id }).slice(-60);
+      clearInterval(tick); write(); push(); rail(); PAGES[p.id](); main.scrollTop = 0;
+    };
+    function foot() {
+      let sure = false;
+      const i = X.i, go = h('button', { class: 'btn', type: 'button', onclick: () => { if (sure) return hand(); sure = true; const k = sum(p.qs.map((q, i) => q.parts.length - begun(i))); go.textContent = k ? `${k} part${k === 1 ? '' : 's'} not started. ${X.practice ? 'Finish' : 'Hand in'} anyway?` : X.practice ? 'Finish now?' : 'Hand in now?'; go.classList.add('go'); } }, X.practice ? 'Finish and mark' : 'Hand in');
+      ask.replaceChildren(h('button', { class: 'btn', type: 'button', disabled: i === 0, onclick: () => open(i - 1) }, 'Previous'), h('button', { class: 'btn go', type: 'button', disabled: i === n - 1, onclick: () => open(i + 1) }, 'Next question'), go);
+    }
+    const beat = () => { const left = X.mins * 60 - Math.floor((Date.now() - X.start) / 1000); if (left <= 0) return hand(); clock.textContent = `${left >= 3600 ? Math.floor(left / 3600) + ':' : ''}${String(Math.floor(left / 60) % 60).padStart(left >= 3600 ? 2 : 1, '0')}:${String(left % 60).padStart(2, '0')} left`; };
+    page(back(), h('div', { class: 'exbar' }, h('h2', null, p.title), nums, X.practice ? h('span', { class: 'dim' }, 'Practice, no timer') : clock), host, ask);
+    open(X.i || 0);
+    if (!X.practice) { beat(); if (!X.end) tick = setInterval(beat, 1000); }
+  }
+  function paperMarked(p, X) {
+    const tot = sum(X.marks.map(sum)), qm = X.marks.map(sum), host = h('div', { class: 'paper' }), low = p.qs.map((q, i) => i).sort((a, b) => qm[a] / p.qs[a].max - qm[b] / p.qs[b].max)[0], mins = Math.max(1, Math.round((X.end - X.start) / 60000));
+    const nums = h('div', { class: 'nums' });
+    const view = i => {
+      const q = p.qs[i];
+      nums.replaceChildren(...p.qs.map((q, j) => { const b = h('button', { type: 'button', class: qm[j] === q.max ? 'done' : '', 'aria-label': `Question ${j + 1}, ${qm[j]} of ${q.max} marks`, onclick: () => view(j) }, String(j + 1)); press(b, i === j); return b; }));
+      host.replaceChildren(h('h2', null, `Question ${i + 1}: ${q.name} (${qm[i]} of ${q.max} marks)`), Ex.stem(q), ...q.parts.map((x, j) => Ex.part(x, j, q, X.work[i][j], { mode: 'marked', save() {} }).el));
+    };
+    page(back(), h('h1', null, `${p.title}: your result`), h('p', { class: 'score' }, String(tot), h('small', null, ` of ${p.max}`)),
+      h('p', { class: 'lead' }, `That is ${Math.round((100 * tot) / p.max)}%${X.practice ? ', in practice mode' : `, in ${mins} min`}. ${tot < p.max ? `You lost the most on question ${low + 1}, ${p.qs[low].name.toLowerCase()}.` : 'Full marks.'}`),
+      h('div', { class: 'res' }, p.qs.map((q, i) => h('div', null, h('span', null, `${i + 1}. ${q.name}`), h('span', { class: 'b' }, h('i', { style: `width:${(100 * qm[i]) / q.max}%` })), h('b', null, `${qm[i]}/${q.max}`)))),
+      h('div', { class: 'acts' }, h('button', { class: 'btn go', type: 'button', onclick: () => { delete S.papers[p.id]; save(); PAGES[p.id](); rail(); main.scrollTop = 0; } }, 'Take it again')), h('h2', null, 'Go through your answers'), nums, host);
+    view(low);
+  }
+
   /* ---------- playground ---------- */
   // Split "P->Q, R(x,y)" on commas that are not inside brackets.
   const list = t => { const o = ['']; let d = 0; for (const c of t || '') { if ('([{'.includes(c)) d++; if (')]}'.includes(c)) d--; if ((c === ',' || c === '\n' || c === ';') && d === 0) o.push(''); else o[o.length - 1] += c; } return o.map(x => x.trim()).filter(Boolean); };
@@ -281,7 +339,7 @@
     for (const k in d.done || {}) if (num(d.done[k]) && P.get(k)) S.done[k] = Math.min(S.done[k] || Infinity, d.done[k]);
     for (const k in d.tries || {}) if (P.SETS[k] && Array.isArray(d.tries[k]) && d.tries[k].every(num) && d.tries[k][0] > (S.tries[k] || [0])[0]) S.tries[k] = d.tries[k].slice(0, 2);
     const seen = new Set(S.hist.map(x => x.t));
-    S.hist = S.hist.concat((d.hist || []).filter(x => num(x.t) && num(x.n) && num(x.pc) && !seen.has(x.t)).map(x => ({ t: x.t, n: x.n, pc: x.pc, ...(P.TESTS.some(t => t.id === x.k) ? { k: x.k } : {}) }))).sort((a, b) => a.t - b.t).slice(-60);
+    S.hist = S.hist.concat((d.hist || []).filter(x => num(x.t) && num(x.n) && num(x.pc) && !seen.has(x.t)).map(x => ({ t: x.t, n: x.n, pc: x.pc, ...(P.TESTS.concat(PAPERS).some(t => t.id === x.k) ? { k: x.k } : {}) }))).sort((a, b) => a.t - b.t).slice(-60);
   }
   async function connect() {
     const C = window.claude;

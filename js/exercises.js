@@ -159,12 +159,13 @@ const Ex = {};
   Ex.eq = (p, st, ctx) => {
     const a = parse(p.a, p.mode), b = parse(p.b, p.mode), A = L.ascii(a, p.mode), sym = isSet(p.mode) ? '=' : '≡';
     if (st.t == null) st.t = `${A} :LHS\n`;
-    const chk = t => L.checkEq(t, { start: a, goal: b, mode: p.mode, extra: ctx.opts.extra });
+    const chk = t => L.checkEq(t, { start: a, goal: b, mode: p.mode, extra: !!p.allow || ctx.opts.extra });
     const ed = editor(st, { ...ctx, save: ctx.save, draw: r => eqView(r, p.mode) }, chk, 'Your proof');
     const next = () => { // a route from where the reader is now
       const r = ed.last, at = r.lines.filter(l => l.f && !l.err).pop(), from = at ? at.f : a, to = r.first && L.same(r.first, b) && !L.same(a, b) ? a : b;
       return { from, way: L.same(from, to) ? [] : L.solveEq(from, to, p.mode) };
     };
+    ctx.all = !!p.allow; // the question itself allows the extra laws
     ctx.side = laws(p.mode, id => ed.rule(typed(id)), ctx);
     ctx.recheck = () => ed.set(ed.ta.value);
     return {
@@ -193,7 +194,7 @@ const Ex = {};
   Ex.nd = (p, st, ctx) => {
     const m = p.num ? 'num' : p.fol ? 'fol' : 'prop', prem = p.prem.map(x => parse(x, m)), goal = parse(p.goal, m);
     if (st.t == null) st.t = prem.map(f => `${L.ascii(f, m)} :PR\n`).join('');
-    const chk = t => L.checkND(t, { prem, goal, fol: p.fol, num: p.num, no: p.no, extra: ctx.opts.extra });
+    const chk = t => L.checkND(t, { prem, goal, fol: p.fol, num: p.num, no: p.no, extra: !!p.allow || ctx.opts.extra });
     const ed = editor(st, { ...ctx, indent: true, draw: ndView }, chk, 'Your proof');
     ctx.side = rules(m, id => ed.rule(id), ctx);
     ctx.recheck = () => ed.set(ed.ta.value);
@@ -225,10 +226,10 @@ const Ex = {};
   }
   function laws(mode, use, ctx) {
     const row = l => h('button', { type: 'button', onmousedown: e => e.preventDefault(), title: [l.name, l.note].filter(Boolean).join('. '), onclick: () => use(l.id) }, h('b', null, l.id), (mode === 'set' || !l.form ? l.sform : l.form).map(f => h('span', null, f)));
-    const all = L.lawsFor(mode), main = all.filter(l => !l.extra), more = all.filter(l => l.extra), defs = main.filter(l => /-def$/.test(l.id));
+    const all = L.lawsFor(mode), main = all.filter(l => !l.extra || ctx.all), more = all.filter(l => l.extra && !ctx.all), defs = main.filter(l => /-def$/.test(l.id));
     return h('aside', { class: 'rules', 'aria-label': 'Laws' }, h('h2', null, 'Laws'), h('p', { class: 'dim' }, `Click a law to put it on the current line. Each works in both directions, and on any part of the ${isSet(mode) ? 'expression' : 'formula'}.`),
       defs.length ? [h('div', { class: 'rl' }, defs.map(row)), h('p', { class: 'dim' }, 'Inside { x | … }, use the laws of logic:')] : null, h('div', { class: 'rl' }, main.filter(l => !defs.includes(l)).map(row)),
-      h('details', { open: ctx.opts.extra }, h('summary', null, 'Not on your slides or sheets'), h('div', { class: 'rl' }, more.map(row)), allow('laws', ctx)));
+      more.length > 0 && h('details', { open: ctx.opts.extra }, h('summary', null, 'Not on your slides or sheets'), h('div', { class: 'rl' }, more.map(row)), allow('laws', ctx)));
   }
 
   /* ---------- translation ---------- */
@@ -287,7 +288,7 @@ const Ex = {};
       return { row, msg };
     });
     return {
-      el: [h('p', { class: 'q' }, p.q), beside(p, h('div', { class: 'flds' }, rows.map(r => r.row)))],
+      el: [p.q ? h('p', { class: 'q' }, p.q) : null, beside(p, h('div', { class: 'flds' }, rows.map(r => r.row)))],
       solution: () => [h('p', null, p.sol), p.check ? null : h('p', { class: 'dim' }, p.fields.filter(f => f.kind !== 'chain').map(f => `${f.label.replace(/[:.]$/, '')}: ${f.a}`).join('\n'))],
       grade: silent => { const g = P.gradeAns(p, st.v); if (!silent) g.marks.forEach((m, i) => { rows[i].row.className = 'fld ' + (m.ok ? 'k' : m.empty ? '' : 'x'); rows[i].msg.textContent = m.msg; }); const n = g.marks.filter(m => !m.ok).length; return { ok: g.ok, score: g.score, msg: g.ok ? 'Correct.' : rows.length === 1 ? g.marks[0].msg : `${rows.length - n} of ${rows.length} right.` }; },
     };

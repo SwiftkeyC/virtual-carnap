@@ -49,8 +49,8 @@ function weightSpots(P, es) {
   });
   return at;
 }
-function drawGraph({ n, es, labels, ranks, onv, onv2, one, cls = () => '', ecls = () => '', name = 'Graph', w, dir }) {
-  const P = layout(n, ranks), lab = i => (labels ? labels[i] : letter(i)), id = uid(), edge = i => lab(es[i][0]) + (dir ? ' to ' : '–') + lab(es[i][1]) + (w ? `, weight ${w[i]}` : '');
+function drawGraph({ n, es, labels, ranks, pos, onv, onv2, one, cls = () => '', ecls = () => '', name = 'Graph', w, dir }) {
+  const P = pos || layout(n, ranks), lab = i => (labels ? labels[i] : letter(i)), id = uid(), edge = i => lab(es[i][0]) + (dir ? ' to ' : '–') + lab(es[i][1]) + (w ? `, weight ${w[i]}` : '');
   return s('svg', { class: 'g', viewBox: '0 0 440 340', role: onv || one ? 'group' : 'img', 'aria-label': `${name} with edges ${es.map((_, i) => edge(i)).join('; ') || 'none'}` },
     dir && s('defs', null, s('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' }, s('path', { d: 'M0 0L10 5L0 10z', fill: 'context-stroke' }))),
     es.map(([a, b], i) => {
@@ -62,18 +62,18 @@ function drawGraph({ n, es, labels, ranks, onv, onv2, one, cls = () => '', ecls 
     P.map(([x, y], i) => s('g', { class: `v ${onv ? 'act' : ''} ${cls(i)}`, ...(onv ? { tabindex: 0, role: 'button', 'data-v': i, 'aria-label': `Vertex ${lab(i)}`, onclick: () => onv(i), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onv(i); } } } : {}) },
       s('circle', { cx: x, cy: y, r: 20 }), s('text', { x, y }, lab(i)))));
 }
-// A relation as dots and arrows; mark lists elements to fill in.
-function drawRel({ X, R, mark = [] }) {
-  const P = layout(X.length), id = uid(), at = a => P[X.indexOf(a)], r = 20;
+// A relation as dots and arrows; mark lists elements to fill in, hot lists arrows to show in colour, onv makes the dots clickable.
+function drawRel({ X, R, mark = [], pos, onv, hot = [] }) {
+  const P = pos || layout(X.length), id = uid(), at = a => P[X.indexOf(a)], r = 20;
   const has = (a, b) => R.some(p => p[0] === a && p[1] === b);
-  return s('svg', { class: 'g', viewBox: '0 0 440 340', role: 'img', 'aria-label': `Relation with pairs ${R.map(p => `(${p})`).join(' ') || 'none'}` },
+  return s('svg', { class: 'g', viewBox: '0 0 440 340', role: onv ? 'group' : 'img', 'aria-label': `Relation with pairs ${R.map(p => `(${p})`).join(' ') || 'none'}` },
     s('defs', null, s('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' }, s('path', { d: 'M0 0L10 5L0 10z', fill: 'context-stroke' }))),
     R.map(([a, b]) => {
-      const [x, y] = at(a), [u, v] = at(b);
-      if (a === b) { const dx = x - 220, dy = y - 170, l = Math.hypot(dx, dy) || 1, ox = dx / l, oy = dy / l, t = 0.5; const p1 = [x + r * (ox * Math.cos(t) - oy * Math.sin(t)), y + r * (oy * Math.cos(t) + ox * Math.sin(t))], p2 = [x + r * (ox * Math.cos(t) + oy * Math.sin(t)), y + r * (oy * Math.cos(t) - ox * Math.sin(t))]; return s('path', { class: 'e', d: `M${p1}A13 13 0 1 0 ${p2}`, 'marker-end': `url(#${id})` }); }
+      const [x, y] = at(a), [u, v] = at(b), cl = 'e' + (hot.some(p => p[0] === a && p[1] === b) ? ' new' : '');
+      if (a === b) { const dx = x - 220, dy = y - 170, l = Math.hypot(dx, dy) || 1, ox = dx / l, oy = dy / l, t = 0.5; const p1 = [x + r * (ox * Math.cos(t) - oy * Math.sin(t)), y + r * (oy * Math.cos(t) + ox * Math.sin(t))], p2 = [x + r * (ox * Math.cos(t) + oy * Math.sin(t)), y + r * (oy * Math.cos(t) - ox * Math.sin(t))]; return s('path', { class: cl, d: `M${p1}A13 13 0 1 0 ${p2}`, 'marker-end': `url(#${id})` }); }
       const dx = u - x, dy = v - y, l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l, bend = has(b, a) ? 22 : 0, cx = (x + u) / 2 + nx * bend * 2, cy = (y + v) / 2 + ny * bend * 2;
       const cut = (px, py) => { const ex = cx - px, ey = cy - py, m = Math.hypot(ex, ey) || 1; return [px + (ex / m) * (r + 2), py + (ey / m) * (r + 2)]; };
-      return s('path', { class: 'e', d: `M${cut(x, y)}Q${cx} ${cy} ${cut(u, v)}`, 'marker-end': `url(#${id})` });
+      return s('path', { class: cl, d: `M${cut(x, y)}Q${cx} ${cy} ${cut(u, v)}`, 'marker-end': `url(#${id})` });
     }),
-    X.map(a => s('g', { class: 'v' + (mark.includes(a) ? ' on' : '') }, s('circle', { cx: at(a)[0], cy: at(a)[1], r }), s('text', { x: at(a)[0], y: at(a)[1] }, String(a)))));
+    X.map(a => s('g', { class: 'v' + (mark.includes(a) ? ' on' : '') + (onv ? ' act' : ''), ...(onv ? { tabindex: 0, role: 'button', 'data-v': a, 'aria-label': `Vertex ${a}`, onclick: () => onv(a), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onv(a); } } } : {}) }, s('circle', { cx: at(a)[0], cy: at(a)[1], r }), s('text', { x: at(a)[0], y: at(a)[1] }, String(a)))));
 }
